@@ -1,0 +1,24 @@
+pkgname=fopencode
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='A lightweight window for chatting with a local Ollama model'
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland')
+optdepends=('ollama: the local model server fopencode talks to')
+makedepends=('gcc' 'make')
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/.."
+  ./bin/build
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 build/fopencode "$pkgdir/usr/bin/fopencode"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/fopencode.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/fopencode.svg"
+  install -Dm644 "$startdir/fopencode.desktop" "$pkgdir/usr/share/applications/fopencode.desktop"
+}

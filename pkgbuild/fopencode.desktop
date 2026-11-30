@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FOpenCode
+Comment=Chat with a local Ollama model
+Exec=fopencode
+Icon=fopencode
+Terminal=false
+Categories=Utility;
+StartupWMClass=fopencode

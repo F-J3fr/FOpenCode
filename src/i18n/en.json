@@ -1,0 +1,5 @@
+{
+  "%n tokens": { "one": "%n token", "other": "%n tokens" },
+  "Thinking… · %n tokens": { "one": "Thinking… · %n token", "other": "Thinking… · %n tokens" },
+  "Thought · %n tokens": { "one": "Thought · %n token", "other": "Thought · %n tokens" }
+}
