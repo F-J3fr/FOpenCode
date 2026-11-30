@@ -1,6 +1,9 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
 #include <QtTest>
 
 #include "chat.h"
@@ -81,6 +84,98 @@ private slots:
         QCOMPARE(chat.contextUsed(), 0);
     }
 
+    void savesOnlyWhenAsked()
+    {
+        QTemporaryDir dir;
+        Chat chat(QUrl("http://127.0.0.1:1"), dir.path());
+        QVERIFY(!chat.unsaved());
+        replyTo(chat, "How do I reverse a list?", "Use reversed().");
+        QVERIFY(chat.unsaved());
+        QVERIFY(chat.history().isEmpty());
+
+        QVERIFY(chat.save());
+        QVERIFY(chat.saved());
+        QVERIFY(!chat.unsaved());
+        const QVariantList history = chat.history();
+        QCOMPARE(history.size(), 1);
+        QCOMPARE(history.first().toMap().value("title").toString(), QString("How do I reverse a list?"));
+    }
+
+    void savedChatsKeepSavingAndReopen()
+    {
+        QTemporaryDir dir;
+        Chat chat(QUrl("http://127.0.0.1:1"), dir.path());
+        replyTo(chat, "first", "one");
+        QVERIFY(chat.save());
+        const QString id = chat.chatId();
+        replyTo(chat, "second", "two");
+
+        Chat other(QUrl("http://127.0.0.1:1"), dir.path());
+        QVERIFY(other.open(id));
+        QCOMPARE(other.rowCount(), 4);
+        QCOMPARE(other.data(other.index(3), Chat::ContentRole).toString(), QString("two"));
+        QCOMPARE(other.data(other.index(1), Chat::ThinkingRole).toString(), QString("hm"));
+        QVERIFY(other.saved());
+    }
+
+    void deletingTheOpenChatLeavesItOnScreen()
+    {
+        QTemporaryDir dir;
+        Chat chat(QUrl("http://127.0.0.1:1"), dir.path());
+        replyTo(chat, "hi", "hello");
+        QVERIFY(chat.save());
+        QVERIFY(chat.remove(chat.chatId()));
+        QVERIFY(chat.history().isEmpty());
+        QVERIFY(!chat.saved());
+        QVERIFY(chat.unsaved());
+        QCOMPARE(chat.rowCount(), 2);
+    }
+
+    void transferStartsFromASummary()
+    {
+        QTemporaryDir dir;
+        Chat chat(QUrl("http://127.0.0.1:1"), dir.path());
+        replyTo(chat, "Build a parser", "Here is a parser.");
+        QSignalSpy prepared(&chat, &Chat::transferPrepared);
+
+        chat.beginSummary();
+        QCOMPARE(chat.phase(), QString("summarizing"));
+        chat.ingest(R"({"message":{"role":"assistant","content":"Goal: a parser."},"done":false})" "\n"
+                    R"({"message":{"role":"assistant","content":""},"done":true,"done_reason":"stop","eval_count":6})" "\n");
+        // The summary is written out of sight; the chat itself is unchanged.
+        QCOMPARE(chat.rowCount(), 2);
+        chat.finishTurn();
+        QCOMPARE(prepared.count(), 1);
+        QVERIFY(chat.transferReady());
+
+        chat.applyTransfer();
+        QCOMPARE(chat.rowCount(), 1);
+        QCOMPARE(chat.data(chat.index(0), Chat::RoleRole).toString(), QString("system"));
+        QCOMPARE(chat.data(chat.index(0), Chat::ContentRole).toString(), QString("Goal: a parser."));
+        QVERIFY(!chat.unsaved());
+        QVERIFY(!chat.saved());
+        QVERIFY(chat.contextUsed() < 100);
+
+        replyTo(chat, "Add tests", "Done.");
+        QVERIFY(chat.save());
+        QCOMPARE(chat.history().first().toMap().value("title").toString(), QString("Continued: Build a parser"));
+    }
+
+    void transferThatDoesNotFitIsReported()
+    {
+        QTemporaryDir dir;
+        Chat chat(QUrl("http://127.0.0.1:1"), dir.path());
+        replyTo(chat, "hi", "hello");
+        QSignalSpy prepared(&chat, &Chat::transferPrepared);
+        chat.beginSummary();
+        chat.ingest(R"({"message":{"content":"partial"},"done":true,"done_reason":"length","eval_count":9})" "\n");
+        chat.finishTurn();
+        QCOMPARE(prepared.count(), 0);
+        QVERIFY(!chat.transferReady());
+        QVERIFY(chat.error().contains("didn't fit"));
+        QCOMPARE(chat.rowCount(), 2);
+    }
+
     void themeFallsBack()
     {
         QTemporaryDir dir;
@@ -159,6 +254,17 @@ private slots:
     }
 
 private:
+    static void replyTo(Chat &chat, const QString &question, const QString &answer)
+    {
+        chat.beginTurn(question);
+        const QJsonObject thinking{{"message", QJsonObject{{"thinking", "hm"}}}, {"done", false}};
+        const QJsonObject done{{"message", QJsonObject{{"content", answer}}}, {"done", true},
+                               {"done_reason", "stop"}, {"prompt_eval_count", 10}, {"eval_count", 2}};
+        chat.ingest(QJsonDocument(thinking).toJson(QJsonDocument::Compact) + "\n"
+                    + QJsonDocument(done).toJson(QJsonDocument::Compact) + "\n");
+        chat.finishTurn();
+    }
+
     static void write(const QString &path, const QByteArray &contents)
     {
         QFile file(path);

@@ -50,5 +50,7 @@ int main(int argc, char *argv[]) {
         return 1;
 
     chat.refreshModels();
-    return app.exec();
+    const int status = app.exec();
+    chat.release();
+    return status;
 }

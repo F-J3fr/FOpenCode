@@ -22,6 +22,46 @@ ApplicationWindow {
     readonly property color ink: "#e7e7ea"
     readonly property color dim: "#8b8b93"
     property bool helpVisible: false
+    readonly property real contextRatio: chat.contextSize > 0 ? Math.min(1, chat.contextUsed / chat.contextSize) : 0
+
+    // Leaving an unsaved chat asks first: save it, delete it, or stay.
+    property var pendingAction: null
+    property var pendingCancel: null
+    property bool quitting: false
+    function guarded(action, cancel) {
+        if (chat.unsaved) {
+            pendingAction = action
+            pendingCancel = cancel || null
+            savePrompt.open()
+        } else {
+            action()
+        }
+    }
+    function resolvePrompt(keep) {
+        const action = pendingAction
+        pendingAction = null
+        pendingCancel = null
+        savePrompt.close()
+        if (keep && !chat.save())
+            return
+        if (action)
+            action()
+    }
+    function newChat() { win.guarded(() => { chat.clear(); input.forceActiveFocus() }) }
+    function quit() { win.guarded(() => { win.quitting = true; win.close() }) }
+    onClosing: (close) => {
+        if (!win.quitting && chat.unsaved) {
+            close.accepted = false
+            win.quit()
+        }
+    }
+    Connections {
+        target: chat
+        function onTransferPrepared() {
+            win.guarded(() => { chat.applyTransfer(); messages.stick = true; input.forceActiveFocus() },
+                        () => chat.cancelTransfer())
+        }
+    }
 
     function shortName(name) { return name.replace(/^.*\//, "") }
     function num(n) { return Number(n).toLocaleString(Qt.locale(), 'f', 0) }
@@ -58,8 +98,10 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: ["F1", "Ctrl+/"]; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
-    Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
-    Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; onActivated: { chat.clear(); input.forceActiveFocus() } }
+    Shortcut { sequence: "Ctrl+Q"; context: Qt.ApplicationShortcut; onActivated: win.quit() }
+    Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; onActivated: win.newChat() }
+    Shortcut { sequence: "Ctrl+S"; context: Qt.ApplicationShortcut; onActivated: chat.save() }
+    Shortcut { sequence: "Ctrl+O"; context: Qt.ApplicationShortcut; onActivated: drawer.opened ? drawer.close() : drawer.open() }
     Shortcut { sequence: "Ctrl+T"; context: Qt.ApplicationShortcut; onActivated: chat.think = !chat.think }
     Shortcut {
         sequence: "Esc"; context: Qt.ApplicationShortcut
@@ -77,12 +119,19 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // Header: model, thinking, new chat.
+            // Header: chats, model, thinking, save, new chat.
             RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: 10
                 spacing: 8
 
+                ToolButton {
+                    text: qsTr("Chats")
+                    focusPolicy: Qt.NoFocus
+                    onClicked: drawer.open()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Saved chats (Ctrl+O)")
+                }
                 ComboBox {
                     id: modelBox
                     Layout.fillWidth: true
@@ -105,9 +154,18 @@ ApplicationWindow {
                     ToolTip.text: qsTr("Let the model reason before answering (Ctrl+T)")
                 }
                 ToolButton {
+                    text: chat.saved ? qsTr("Saved") : qsTr("Save")
+                    enabled: chat.unsaved
+                    focusPolicy: Qt.NoFocus
+                    onClicked: chat.save()
+                    ToolTip.visible: hovered
+                    ToolTip.text: chat.saved ? qsTr("Saved chats keep saving after every reply")
+                                             : qsTr("Keep this chat (Ctrl+S)")
+                }
+                ToolButton {
                     text: qsTr("New chat")
                     focusPolicy: Qt.NoFocus
-                    onClicked: { chat.clear(); input.forceActiveFocus() }
+                    onClicked: win.newChat()
                 }
             }
             Rectangle { Layout.fillWidth: true; height: 1; color: win.line }
@@ -162,7 +220,8 @@ ApplicationWindow {
                         required property int thinkingTokens
                         required property bool streaming
                         property bool showThinking: false
-                        readonly property var segs: author === "user" ? [] : win.segments(content)
+                        readonly property var segs: author === "user" || (author === "system" && !showThinking)
+                                                    ? [] : win.segments(content)
 
                         width: ListView.view.width
                         height: author === "user" ? bubble.height + 12 : reply.height + 12
@@ -209,6 +268,20 @@ ApplicationWindow {
                             width: row.width - 40
                             spacing: 8
 
+                            // A summary carried over from a longer chat,
+                            // folded until clicked.
+                            Text {
+                                visible: row.author === "system"
+                                text: (row.showThinking ? "▾ " : "▸ ") + qsTr("Carried over from the previous chat")
+                                color: theme.accent
+                                textFormat: Text.PlainText
+                                font.pixelSize: 13
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: row.showThinking = !row.showThinking
+                                }
+                            }
                             Text {
                                 visible: row.thinking !== ""
                                 text: (row.showThinking ? "▾ " : "▸ ")
@@ -374,6 +447,43 @@ ApplicationWindow {
                 }
             }
 
+            // Past 80% of the context, offer to carry on in a fresh chat
+            // from a summary of this one.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.leftMargin: 12
+                Layout.rightMargin: 12
+                Layout.topMargin: 8
+                visible: chat.phase === "summarizing" || (win.contextRatio >= 0.8 && !chat.busy && messages.count > 0)
+                height: transferRow.implicitHeight + 12
+                radius: theme.radius
+                color: win.surface
+                border.color: win.line
+                RowLayout {
+                    id: transferRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 6
+                    spacing: 10
+                    Text {
+                        Layout.fillWidth: true
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: win.ink
+                        text: chat.phase === "summarizing"
+                              ? qsTr("Summarizing this chat for a new one… %n tokens", "", chat.replyTokens)
+                              : qsTr("The context is %1% full. Carry on in a new chat that starts from a summary of this one?")
+                                    .arg(Math.round(win.contextRatio * 100))
+                    }
+                    FilledButton {
+                        text: chat.phase === "summarizing" ? qsTr("Cancel") : qsTr("Transfer to new chat")
+                        primary: chat.phase !== "summarizing"
+                        focusPolicy: Qt.NoFocus
+                        onClicked: chat.phase === "summarizing" ? chat.cancelTransfer() : chat.prepareTransfer()
+                    }
+                }
+            }
+
             // Composer.
             Rectangle {
                 Layout.fillWidth: true
@@ -418,10 +528,10 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Button {
+                    FilledButton {
                         Layout.alignment: Qt.AlignBottom
                         text: chat.busy ? qsTr("Stop") : qsTr("Send")
-                        highlighted: !chat.busy
+                        primary: !chat.busy
                         enabled: chat.busy || (input.text.trim() !== "" && chat.model !== "")
                         focusPolicy: Qt.NoFocus
                         onClicked: chat.busy ? chat.stop() : win.submit()
@@ -446,7 +556,9 @@ ApplicationWindow {
                     font.pixelSize: 12
                     text: chat.phase === "thinking" ? qsTr("Thinking…")
                         : chat.phase === "writing" ? qsTr("Writing…")
-                        : chat.phase === "waiting" ? qsTr("Loading prompt…")
+                        : chat.phase === "waiting" ? qsTr("Reading the prompt…")
+                        : chat.phase === "summarizing" ? qsTr("Summarizing…")
+                        : chat.loading ? qsTr("Loading model…")
                         : qsTr("Ready")
                 }
                 Item { Layout.fillWidth: true }
@@ -459,10 +571,26 @@ ApplicationWindow {
                           + (chat.tokensPerSecond > 0 ? "  ·  " + qsTr("%1 tok/s").arg(chat.tokensPerSecond.toLocaleString(Qt.locale(), 'f', 1)) : "")
                 }
                 Text {
-                    readonly property real ratio: chat.contextSize > 0 ? Math.min(1, chat.contextUsed / chat.contextSize) : 0
+                    visible: (chat.unsaved || chat.saved) && !chat.busy
+                    text: qsTr("Transfer")
                     textFormat: Text.PlainText
                     font.pixelSize: 12
-                    color: ratio > 0.85 ? "#f0b4b8" : win.dim
+                    color: transferArea.containsMouse ? win.ink : theme.accent
+                    MouseArea {
+                        id: transferArea
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: chat.prepareTransfer()
+                    }
+                    ToolTip.visible: transferArea.containsMouse
+                    ToolTip.text: qsTr("Start a new chat from a summary of this one, to free up context")
+                }
+                Text {
+                    textFormat: Text.PlainText
+                    font.pixelSize: 12
+                    color: win.contextRatio > 0.85 ? "#f0b4b8" : win.dim
                     text: qsTr("Context %1 / %2").arg((chat.contextEstimated ? "~" : "") + win.num(chat.contextUsed))
                                                   .arg(chat.contextSize > 0 ? win.num(chat.contextSize) : "?")
                 }
@@ -477,6 +605,170 @@ ApplicationWindow {
                         width: parent.width * (chat.contextSize > 0 ? Math.min(1, chat.contextUsed / chat.contextSize) : 0)
                         color: width > parent.width * 0.85 ? "#e0707a" : theme.accent
                     }
+                }
+            }
+        }
+
+        // Saved chats, newest first. The list is only read from disk while
+        // the drawer is open.
+        Drawer {
+            id: drawer
+            objectName: "drawer"
+            edge: Qt.LeftEdge
+            width: Math.min(360, win.width * 0.85)
+            height: win.height
+            Overlay.modal: Rectangle { color: "#a0000000" }
+            background: Rectangle { color: win.surface; Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: win.line } }
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: 0
+                Text {
+                    Layout.margins: 16
+                    text: qsTr("Saved chats")
+                    color: win.ink
+                    font.pixelSize: 17
+                    textFormat: Text.PlainText
+                }
+                Text {
+                    Layout.leftMargin: 16
+                    Layout.rightMargin: 16
+                    Layout.fillWidth: true
+                    visible: chatList.count === 0
+                    text: qsTr("No saved chats yet. Save the one you're in with Ctrl+S.")
+                    color: win.dim
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                }
+                ListView {
+                    id: chatList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    model: drawer.visible ? chat.history : []
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: Rectangle {
+                        id: entry
+                        required property var modelData
+                        property bool confirming: false
+                        width: ListView.view.width
+                        height: 58
+                        color: modelData.id === chat.chatId ? "#222226" : entryArea.containsMouse ? "#1e1e22" : "transparent"
+                        MouseArea {
+                            id: entryArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const id = entry.modelData.id
+                                drawer.close()
+                                if (id !== chat.chatId)
+                                    win.guarded(() => { chat.open(id); messages.stick = true })
+                            }
+                            onExited: entry.confirming = false
+                        }
+                        Column {
+                            anchors.left: parent.left
+                            anchors.right: deleteLabel.left
+                            anchors.leftMargin: 16
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 3
+                            Text {
+                                width: parent.width
+                                text: entry.modelData.title
+                                color: win.ink
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+                            Text {
+                                width: parent.width
+                                text: entry.modelData.updated.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                                      + "  ·  " + win.shortName(entry.modelData.model)
+                                color: win.dim
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                                textFormat: Text.PlainText
+                            }
+                        }
+                        // Deleting takes a second click, so a slip can't lose a chat.
+                        Text {
+                            id: deleteLabel
+                            anchors.right: parent.right
+                            anchors.rightMargin: 16
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: entryArea.containsMouse || entry.confirming
+                            text: entry.confirming ? qsTr("Delete?") : "✕"
+                            color: entry.confirming ? "#f0b4b8" : win.dim
+                            textFormat: Text.PlainText
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.margins: -8
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: entry.confirming ? chat.remove(entry.modelData.id) : entry.confirming = true
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Asked before an unsaved chat would be left behind.
+        Dialog {
+            id: savePrompt
+            anchors.centerIn: parent
+            modal: true
+            header: Text {
+                text: qsTr("Save this chat?")
+                color: win.ink
+                font.pixelSize: 19
+                padding: 24
+                bottomPadding: 4
+                textFormat: Text.PlainText
+            }
+            closePolicy: Popup.CloseOnEscape
+            // Closed without a choice (Cancel or Esc): nothing is left behind.
+            onClosed: {
+                if (win.pendingAction && win.pendingCancel)
+                    win.pendingCancel()
+                win.pendingAction = null
+                win.pendingCancel = null
+            }
+            Text {
+                width: 320
+                wrapMode: Text.Wrap
+                text: qsTr("It isn't saved yet. Keep it in your chats, or delete it?")
+                color: win.dim
+                textFormat: Text.PlainText
+            }
+            Overlay.modal: Rectangle { color: "#a0000000" }
+            // Material's own background is drawn with a shadow effect the
+            // software renderer can't paint, so draw a plain one.
+            background: Rectangle { color: win.surface; radius: theme.radius; border.color: win.line }
+            // Delete stands apart from Save, so the destructive choice is
+            // never the one under the thumb.
+            footer: RowLayout {
+                spacing: 4
+                Button {
+                    Layout.leftMargin: 16
+                    Layout.bottomMargin: 8
+                    text: qsTr("Delete")
+                    flat: true
+                    Material.foreground: "#f0b4b8"
+                    onClicked: win.resolvePrompt(false)
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    Layout.bottomMargin: 8
+                    text: qsTr("Cancel")
+                    flat: true
+                    onClicked: savePrompt.close()
+                }
+                FilledButton {
+                    Layout.rightMargin: 16
+                    Layout.bottomMargin: 8
+                    text: qsTr("Save")
+                    onClicked: win.resolvePrompt(true)
                 }
             }
         }
@@ -504,6 +796,8 @@ ApplicationWindow {
                             ["Shift+Enter", qsTr("New line")],
                             ["Esc", qsTr("Stop the reply")],
                             ["Ctrl+N", qsTr("New chat")],
+                            ["Ctrl+S", qsTr("Save the chat")],
+                            ["Ctrl+O", qsTr("Saved chats")],
                             ["Ctrl+T", qsTr("Thinking on or off")],
                             ["F1", qsTr("Show shortcuts")],
                             ["Ctrl+Q", qsTr("Quit")]
