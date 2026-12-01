@@ -3,13 +3,21 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Window
 
 ApplicationWindow {
     id: win
-    width: 820
-    height: 900
-    minimumWidth: 480
-    minimumHeight: 420
+    // Open at a comfortable size, but never larger than the screen: a
+    // window taller than the screen opens with its top out of reach.
+    width: Math.min(820, Math.round(Screen.width * 0.9))
+    height: Math.min(900, Math.round(Screen.height * 0.9))
+    // Small enough to take the size a tiling or floating-workspace compositor
+    // hands it on a small or scaled screen (Omarchy floats windows at 68% of
+    // the screen height: 367px on a 1080p laptop at 2x). A larger minimum makes
+    // the window outgrow the spot it was centred in, pushing its top, and the
+    // titlebar used to drag it, off the screen.
+    minimumWidth: 360
+    minimumHeight: 300
     visible: true
     title: chat.model ? "FOpenCode · " + shortName(chat.model) : "FOpenCode"
     color: "#0e0e10"
