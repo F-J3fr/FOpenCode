@@ -1,0 +1,18 @@
+#!/bin/sh
+# Adds the FOpenCode button to the Omarchy bar. The shell only loads plugins
+# that live inside its config folder, so the widget is copied there rather
+# than linked.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+TARGET="$HOME/.config/omarchy/plugins/fopencode"
+
+if ! command -v omarchy >/dev/null 2>&1; then
+  echo "The bar widget needs Omarchy; FOpenCode itself runs without it." >&2
+  exit 1
+fi
+
+mkdir -p "$(dirname "$TARGET")"
+rm -rf "$TARGET"
+cp -r "$ROOT/omarchy-plugin" "$TARGET"
+omarchy plugin enable fopencode.launcher --section right

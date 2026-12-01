@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 ApplicationWindow {
     id: win
@@ -179,6 +180,25 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     spacing: 6
                     visible: messages.count === 0
+                    // The app's logo, drawn as a shape so it takes the theme's
+                    // accent and needs no image plugin.
+                    Shape {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 64
+                        height: 64
+                        opacity: 0.9
+                        ShapePath {
+                            scale: Qt.size(64 / 24, 64 / 24)
+                            fillColor: theme.accent
+                            fillRule: ShapePath.OddEvenFill
+                            strokeWidth: 0
+                            strokeColor: "transparent"
+                            PathSvg {
+                                path: "M6 3H18A4 4 0 0 1 22 7V14A4 4 0 0 1 18 18H11L6.5 22V18H6A4 4 0 0 1 2 14V7A4 4 0 0 1 6 3Z M6.4 8.3L7.8 6.9L11.4 10.5L7.8 14.1L6.4 12.7L8.6 10.5Z M12.6 12.1H17.6V14.1H12.6Z"
+                            }
+                        }
+                    }
+                    Item { width: 1; height: 8 }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: qsTr("Ask anything")

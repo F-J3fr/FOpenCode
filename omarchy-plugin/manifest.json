@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "fopencode.launcher",
+  "name": "FOpenCode",
+  "version": "0.1.0",
+  "author": "FOpenCode",
+  "license": "MIT",
+  "description": "Opens FOpenCode, a lightweight chat with a local Ollama model, from the bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "FOpenCode",
+    "description": "Opens FOpenCode with your chosen local model.",
+    "category": "Apps",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "model": ""
+    },
+    "schema": [
+      {
+        "key": "model",
+        "type": "string",
+        "label": "Model to open with (empty: the one used last)",
+        "defaultValue": ""
+      }
+    ]
+  }
+}
