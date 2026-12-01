@@ -21,6 +21,8 @@ ApplicationWindow {
     visible: true
     title: chat.model ? "FOpenCode · " + shortName(chat.model) : "FOpenCode"
     color: "#0e0e10"
+    // One base size for controls and plain text; the rest is sized from it.
+    font.pixelSize: 13
 
     Material.theme: Material.Dark
     Material.accent: theme.accent
@@ -131,8 +133,11 @@ ApplicationWindow {
             // Header: chats, model, thinking, save, new chat.
             RowLayout {
                 Layout.fillWidth: true
-                Layout.margins: 10
-                spacing: 8
+                Layout.leftMargin: 6
+                Layout.rightMargin: 6
+                Layout.topMargin: 2
+                Layout.bottomMargin: 2
+                spacing: 4
 
                 ToolButton {
                     text: qsTr("Chats")
@@ -192,11 +197,11 @@ ApplicationWindow {
                     // accent and needs no image plugin.
                     Shape {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 64
-                        height: 64
+                        width: 44
+                        height: 44
                         opacity: 0.9
                         ShapePath {
-                            scale: Qt.size(64 / 24, 64 / 24)
+                            scale: Qt.size(44 / 24, 44 / 24)
                             fillColor: theme.accent
                             fillRule: ShapePath.OddEvenFill
                             strokeWidth: 0
@@ -206,12 +211,12 @@ ApplicationWindow {
                             }
                         }
                     }
-                    Item { width: 1; height: 8 }
+                    Item { width: 1; height: 4 }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: qsTr("Ask anything")
                         color: win.ink
-                        font.pixelSize: 22
+                        font.pixelSize: 17
                         textFormat: Text.PlainText
                     }
                     Text {
@@ -282,7 +287,7 @@ ApplicationWindow {
                                 color: win.ink
                                 selectionColor: theme.accent
                                 selectedTextColor: theme.accentForeground
-                                font.pixelSize: 15
+                                font.pixelSize: 14
                             }
                         }
 
@@ -303,7 +308,7 @@ ApplicationWindow {
                                 text: (row.showThinking ? "▾ " : "▸ ") + qsTr("Carried over from the previous chat")
                                 color: theme.accent
                                 textFormat: Text.PlainText
-                                font.pixelSize: 13
+                                font.pixelSize: 12
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
@@ -317,7 +322,7 @@ ApplicationWindow {
                                                                              : qsTr("Thought · %n tokens", "", row.thinkingTokens))
                                 color: win.dim
                                 textFormat: Text.PlainText
-                                font.pixelSize: 13
+                                font.pixelSize: 12
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
@@ -340,7 +345,7 @@ ApplicationWindow {
                                     color: win.dim
                                     selectionColor: theme.accent
                                     selectedTextColor: theme.accentForeground
-                                    font.pixelSize: 13
+                                    font.pixelSize: 12
                                     leftPadding: 10
                                     Rectangle { width: 2; height: parent.height; color: win.line }
                                 }
@@ -349,7 +354,7 @@ ApplicationWindow {
                                 visible: row.streaming && row.content === "" && row.thinking === ""
                                 text: "…"
                                 color: win.dim
-                                font.pixelSize: 15
+                                font.pixelSize: 14
                             }
                             // Prose as Markdown; code in its own panel that
                             // scrolls sideways instead of running off the edge.
@@ -377,7 +382,7 @@ ApplicationWindow {
                                     color: win.ink
                                     selectionColor: theme.accent
                                     selectedTextColor: theme.accentForeground
-                                    font.pixelSize: 15
+                                    font.pixelSize: 14
                                 }
                             }
                             Component {
@@ -393,12 +398,12 @@ ApplicationWindow {
                                     RowLayout {
                                         id: codeHeader
                                         width: parent.width
-                                        height: 30
+                                        height: 26
                                         Text {
                                             Layout.leftMargin: 12
                                             text: panel.seg.lang || qsTr("code")
                                             color: win.dim
-                                            font.pixelSize: 12
+                                            font.pixelSize: 11
                                             textFormat: Text.PlainText
                                         }
                                         Item { Layout.fillWidth: true }
@@ -408,7 +413,7 @@ ApplicationWindow {
                                             property bool copied: false
                                             text: copied ? qsTr("Copied") : qsTr("Copy")
                                             color: copyArea.containsMouse ? win.ink : win.dim
-                                            font.pixelSize: 12
+                                            font.pixelSize: 11
                                             textFormat: Text.PlainText
                                             MouseArea {
                                                 id: copyArea
@@ -444,7 +449,7 @@ ApplicationWindow {
                                             selectionColor: theme.accent
                                             selectedTextColor: theme.accentForeground
                                             font.family: "monospace"
-                                            font.pixelSize: 13
+                                            font.pixelSize: 12
                                         }
                                     }
                                 }
@@ -515,16 +520,16 @@ ApplicationWindow {
             // Composer.
             Rectangle {
                 Layout.fillWidth: true
-                Layout.margins: 12
-                Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 44), 220) + 12
+                Layout.margins: 8
+                Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 34), 200) + 8
                 radius: theme.radius
                 color: win.surface
                 border.color: input.activeFocus ? Qt.darker(theme.accent, 1.3) : win.line
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 6
+                    anchors.margins: 4
+                    spacing: 4
 
                     ScrollView {
                         Layout.fillWidth: true
@@ -534,7 +539,7 @@ ApplicationWindow {
                             focus: true
                             wrapMode: TextArea.Wrap
                             color: win.ink
-                            font.pixelSize: 15
+                            font.pixelSize: 14
                             background: null
                             selectionColor: theme.accent
                             selectedTextColor: theme.accentForeground
@@ -574,14 +579,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.leftMargin: 14
                 Layout.rightMargin: 14
-                Layout.topMargin: 6
-                Layout.bottomMargin: 6
-                spacing: 16
+                Layout.topMargin: 4
+                Layout.bottomMargin: 4
+                spacing: 12
 
                 Text {
                     textFormat: Text.PlainText
                     color: chat.busy ? win.ink : win.dim
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     text: chat.phase === "thinking" ? qsTr("Thinking…")
                         : chat.phase === "writing" ? qsTr("Writing…")
                         : chat.phase === "waiting" ? qsTr("Reading the prompt…")
@@ -593,7 +598,7 @@ ApplicationWindow {
                 Text {
                     textFormat: Text.PlainText
                     color: win.dim
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     visible: chat.replyTokens > 0
                     text: qsTr("%n tokens", "", chat.replyTokens)
                           + (chat.tokensPerSecond > 0 ? "  ·  " + qsTr("%1 tok/s").arg(chat.tokensPerSecond.toLocaleString(Qt.locale(), 'f', 1)) : "")
@@ -602,7 +607,7 @@ ApplicationWindow {
                     visible: (chat.unsaved || chat.saved) && !chat.busy
                     text: qsTr("Transfer")
                     textFormat: Text.PlainText
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     color: transferArea.containsMouse ? win.ink : theme.accent
                     MouseArea {
                         id: transferArea
@@ -617,7 +622,7 @@ ApplicationWindow {
                 }
                 Text {
                     textFormat: Text.PlainText
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     color: win.contextRatio > 0.85 ? "#f0b4b8" : win.dim
                     text: qsTr("Context %1 / %2").arg((chat.contextEstimated ? "~" : "") + win.num(chat.contextUsed))
                                                   .arg(chat.contextSize > 0 ? win.num(chat.contextSize) : "?")
@@ -655,7 +660,7 @@ ApplicationWindow {
                     Layout.margins: 16
                     text: qsTr("Saved chats")
                     color: win.ink
-                    font.pixelSize: 17
+                    font.pixelSize: 15
                     textFormat: Text.PlainText
                 }
                 Text {
@@ -680,7 +685,7 @@ ApplicationWindow {
                         required property var modelData
                         property bool confirming: false
                         width: ListView.view.width
-                        height: 58
+                        height: 48
                         color: modelData.id === chat.chatId ? "#222226" : entryArea.containsMouse ? "#1e1e22" : "transparent"
                         MouseArea {
                             id: entryArea
@@ -714,7 +719,7 @@ ApplicationWindow {
                                 text: entry.modelData.updated.toLocaleString(Qt.locale(), Locale.ShortFormat)
                                       + "  ·  " + win.shortName(entry.modelData.model)
                                 color: win.dim
-                                font.pixelSize: 11
+                                font.pixelSize: 10
                                 elide: Text.ElideRight
                                 textFormat: Text.PlainText
                             }
@@ -749,7 +754,7 @@ ApplicationWindow {
             header: Text {
                 text: qsTr("Save this chat?")
                 color: win.ink
-                font.pixelSize: 19
+                font.pixelSize: 16
                 padding: 24
                 bottomPadding: 4
                 textFormat: Text.PlainText

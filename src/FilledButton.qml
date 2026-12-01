@@ -9,13 +9,13 @@ Button {
     property bool primary: true
     Material.elevation: 0
     focusPolicy: Qt.NoFocus
-    leftPadding: 16
-    rightPadding: 16
-    topPadding: 8
-    bottomPadding: 8
+    leftPadding: 12
+    rightPadding: 12
+    topPadding: 4
+    bottomPadding: 4
     topInset: 0
     bottomInset: 0
-    implicitHeight: 36
+    implicitHeight: 30
 
     contentItem: Text {
         text: control.text

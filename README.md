@@ -116,6 +116,10 @@ You can switch models at any time from the drop-down at the top of the window.
 FOpenCode talks to `127.0.0.1:11434`, or to `OLLAMA_HOST` when that is set, so
 it also works with Ollama running on another machine.
 
+To make the whole window smaller or larger, add a `zoom` line to
+`~/.config/fopencode/fopencode.conf` under `[General]`, for example `zoom=0.9`
+or `zoom=1.2`. It takes effect the next time FOpenCode opens.
+
 ## Give the model a big enough context
 
 Ollama gives models a small context window by default. When a long answer

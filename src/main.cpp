@@ -6,6 +6,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QUrl>
 
 #include "chat.h"
@@ -16,6 +17,20 @@ int main(int argc, char *argv[]) {
     // Draw with the CPU's software renderer. The graphics card's memory and
     // time belong to the model; a text window never needs a GPU context.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+
+    // Compact controls: Material's Dense variant is the desktop size, the
+    // default one is sized for touch.
+    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_VARIANT"))
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
+
+    // zoom= in ~/.config/fopencode/fopencode.conf scales the whole window,
+    // e.g. 0.9 for smaller or 1.2 for larger. It has to be set before the
+    // application starts, so it applies at the next launch.
+    {
+        const double zoom = QSettings("fopencode", "fopencode").value("zoom", 1.0).toDouble();
+        if (zoom >= 0.5 && zoom <= 3.0 && zoom != 1.0 && !qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
+            qputenv("QT_SCALE_FACTOR", QByteArray::number(zoom));
+    }
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("fopencode");
